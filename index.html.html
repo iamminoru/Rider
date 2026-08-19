@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>어머니 당뇨 인슐린 자동 계산기</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* 혈당 입력칸 및 비고란 디자인 */
+        input[type="number"] { width: 65px; text-align: center; font-size: 1rem; }
+        input[type="text"] { width: 100%; min-width: 140px; font-size: 0.9rem; }
+        .readonly-val { font-weight: bold; color: #2563EB; font-size: 1.1rem; }
+        .tresiba-val { font-weight: bold; color: #DC2626; font-size: 1.1rem; } /* 트레시바 붉은색 전용 클래스 */
+        
+        /* 테이블 헤더 고정 및 디자인 */
+        th { position: sticky; top: 0; background-color: #F3F4F6; z-index: 10; box-shadow: 0 2px 2px -1px rgba(0, 0, 0, 0.1); }
+        /* 스크롤바 디자인 */
+        .table-container::-webkit-scrollbar { height: 8px; width: 8px; }
+        .table-container::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 4px; }
+    </style>
+</head>
+<body class="bg-gray-100 p-2 md:p-6 font-sans">
+    <div class="max-w-6xl mx-auto bg-white rounded-xl shadow-lg overflow-hidden flex flex-col h-[95vh]">
+        
+        <!-- 상단 헤더 -->
+        <div class="bg-blue-600 text-white p-4 text-center flex-shrink-0">
+            <h1 class="text-xl md:text-2xl font-bold">인슐린 및 혈당 관리 표</h1>
+            <p class="text-sm mt-1">2026년 8월 16일 ~ 12월 31일</p>
+        </div>
+        
+        <!-- 메인 표 영역 -->
+        <div class="p-0 overflow-auto flex-grow table-container">
+            <table class="w-full text-sm text-center border-collapse min-w-[1050px]">
+                <thead>
+                    <tr>
+                        <th class="border p-2 min-w-[110px] bg-gray-200">날짜</th>
+                        <!-- 아침 트레시바 헤더도 붉은색 계열로 변경 -->
+                        <th class="border p-2 text-red-700 bg-red-50 leading-tight">아침 트레시바<br><span class="text-xs text-gray-500">(당일 아침 기준)</span></th>
+                        <th class="border p-2 text-red-600 bg-red-50">아침 식전<br>혈당</th>
+                        <th class="border p-2 text-blue-700 bg-blue-50 leading-tight">아침 피아스프<br><span class="text-xs text-gray-500">(어제 점심 기준)</span></th>
+                        <th class="border p-2 text-red-600 bg-red-50">점심 식전<br>혈당</th>
+                        <th class="border p-2 text-blue-700 bg-blue-50 leading-tight">점심 피아스프<br><span class="text-xs text-gray-500">(어제 저녁 기준)</span></th>
+                        <th class="border p-2 text-red-600 bg-red-50">저녁 식전<br>혈당</th>
+                        <th class="border p-2 text-blue-700 bg-blue-50 leading-tight">저녁 피아스프<br><span class="text-xs text-gray-500">(어제 취침 기준)</span></th>
+                        <th class="border p-2 text-red-600 bg-red-50">취침 전<br>혈당</th>
+                        <th class="border p-2 text-gray-700 bg-gray-200">비고<br><span class="text-xs text-gray-500">(특이사항)</span></th>
+                    </tr>
+                </thead>
+                <tbody id="tracker-body">
+                    <!-- Javascript로 표 자동 생성 -->
+                </tbody>
+            </table>
+        </div>
+
+        <!-- 하단 투여 기준 안내표 -->
+        <div class="bg-gray-50 p-4 border-t border-gray-200 flex-shrink-0 text-sm">
+            <h3 class="font-bold text-gray-800 mb-2">📋 인슐린 투여 용량 조절 기준 (병원 처방)</h3>
+            <p class="text-blue-800 font-bold mb-3 bg-blue-100 p-2 rounded text-center">** 목표혈당: 아침~저녁 100~150 // 취침 전 150~250 **</p>
+            
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div class="bg-white p-3 rounded border shadow-sm">
+                    <div class="font-bold text-red-700 border-b pb-1 mb-2">지속형 (트레시바) - 아침 1회</div>
+                    <ul class="list-disc pl-5 space-y-1 text-gray-700">
+                        <li><span class="font-semibold text-red-600">기준:</span> <b>당일 아침 식전 혈당</b></li>
+                        <li><span class="font-semibold text-red-600">감량:</span> 100 미만 시 <b>당일 바로 1단위 내림</b></li>
+                        <li><span class="font-semibold text-blue-600">증량:</span> 3일 연속 150 초과 시 1단위 올림 (변경 후 3일간 유지)</li>
+                    </ul>
+                </div>
+                <div class="bg-white p-3 rounded border shadow-sm">
+                    <div class="font-bold text-blue-700 border-b pb-1 mb-2">초속효성 (피아스프) - 매 식전 3회</div>
+                    <ul class="list-disc pl-5 space-y-1 text-gray-700">
+                        <li><span class="font-semibold text-red-600">기준(익일):</span> 아침(어제 점심) / 점심(어제 저녁) / 저녁(어제 취침 전)</li>
+                        <li><span class="font-semibold text-red-600">감량:</span> 목표 하한치(100 또는 150) 미만 시 <b>다음 날(익일) 1단위 내림</b></li>
+                        <li><span class="font-semibold text-blue-600">증량:</span> 3일 연속 목표치 초과 시(아침/점심 >150, <span class="font-bold text-red-500">저녁 ≥250</span>) 1단위 올림</li>
+                    </ul>
+                </div>
+            </div>
+            <p class="text-xs text-gray-500 mt-3 text-center font-bold">※ 시작 기준 용량: 트레시바 10단위 | 피아스프 아침 6단위, 점심 6단위, 저녁 4단위 <br><span class="font-normal text-gray-400">데이터는 현재 기기의 브라우저에 자동 저장됩니다.</span></p>
+        </div>
+    </div>
+
+    <script>
+        const startDate = new Date(2026, 7, 16); 
+        const endDate = new Date(2026, 11, 31);  
+        const DAYS = Math.round((endDate - startDate) / (1000 * 60 * 60 * 24)) + 1;
+        
+        const BASE_TRESIBA = 10;
+        const BASE_FIASP_M = 6;
+        const BASE_FIASP_L = 6;
+        const BASE_FIASP_D = 4;
+
+        let savedData = JSON.parse(localStorage.getItem('diabetesTrackerDataV8')) || [];
+        if(savedData.length !== DAYS) {
+            savedData = Array.from({length: DAYS}, () => ({ bs_m: '', bs_l: '', bs_d: '', bs_b: '', note: '' }));
+        }
+
+        const tbody = document.getElementById('tracker-body');
+
+        function getDayName(date) {
+            const days = ['일', '월', '화', '수', '목', '금', '토'];
+            return days[date.getDay()];
+        }
+
+        function renderTable() {
+            tbody.innerHTML = '';
+            
+            // 오늘 날짜 가져오기 (시간 제외)
+            const today = new Date();
+            today.setHours(0, 0, 0, 0);
+
+            for (let i = 0; i < DAYS; i++) {
+                let currentDate = new Date(startDate);
+                currentDate.setDate(startDate.getDate() + i);
+                currentDate.setHours(0, 0, 0, 0); // 시간 초기화 후 비교
+
+                let isToday = (currentDate.getTime() === today.getTime());
+                let isWeekend = (currentDate.getDay() === 0 || currentDate.getDay() === 6);
+                let dateColor = isWeekend ? 'text-red-500' : 'text-gray-800';
+                let dateString = `${currentDate.getMonth() + 1}/${currentDate.getDate()}(${getDayName(currentDate)})`;
+
+                const tr = document.createElement('tr');
+                
+                // ★ 오늘 날짜인 경우 배경색을 진한 노란색으로 하이라이트 처리
+                if (isToday) {
+                    tr.className = "bg-yellow-200 border-2 border-yellow-400 transition-colors";
+                } else {
+                    tr.className = "bg-white hover:bg-yellow-50 transition-colors";
+                }
+                
+                tr.innerHTML = `
+                    <td class="border p-2 font-bold ${isToday ? 'bg-yellow-200' : 'bg-gray-50'} ${dateColor}">
+                        ${dateString} ${isToday ? '<br><span class="text-xs text-blue-600">(오늘)</span>' : ''}
+                    </td>
+                    
+                    <!-- 트레시바 칸 배경색 유지, 텍스트는 렌더링 시 붉은색 삽입 -->
+                    <td class="border p-2 bg-red-50/50" id="tresiba-${i}"></td>
+                    <td class="border p-2 bg-red-50/50"><input type="number" inputmode="numeric" class="border border-gray-300 rounded p-1 bs-input ${isToday ? 'bg-yellow-50 font-bold' : 'bg-white'}" data-day="${i}" data-type="bs_m" value="${savedData[i].bs_m}"></td>
+                    <td class="border p-2 bg-blue-50/50" id="fiasp_m-${i}"></td>
+                    
+                    <td class="border p-2 bg-red-50/50"><input type="number" inputmode="numeric" class="border border-gray-300 rounded p-1 bs-input ${isToday ? 'bg-yellow-50 font-bold' : 'bg-white'}" data-day="${i}" data-type="bs_l" value="${savedData[i].bs_l}"></td>
+                    <td class="border p-2 bg-blue-50/50" id="fiasp_l-${i}"></td>
+                    
+                    <td class="border p-2 bg-red-50/50"><input type="number" inputmode="numeric" class="border border-gray-300 rounded p-1 bs-input ${isToday ? 'bg-yellow-50 font-bold' : 'bg-white'}" data-day="${i}" data-type="bs_d" value="${savedData[i].bs_d}"></td>
+                    <td class="border p-2 bg-blue-50/50" id="fiasp_d-${i}"></td>
+                    
+                    <td class="border p-2 bg-red-50/50"><input type="number" inputmode="numeric" class="border border-gray-300 rounded p-1 bs-input ${isToday ? 'bg-yellow-50 font-bold' : 'bg-white'}" data-day="${i}" data-type="bs_b" value="${savedData[i].bs_b}"></td>
+                    
+                    <td class="border p-1 ${isToday ? 'bg-yellow-200' : 'bg-white'}"><input type="text" class="border border-gray-300 rounded p-1 bs-note ${isToday ? 'bg-yellow-50' : 'bg-white'}" data-day="${i}" value="${savedData[i].note || ''}" placeholder="메모 입력"></td>
+                `;
+                tbody.appendChild(tr);
+
+                // 오늘 날짜 행이 렌더링되면 해당 위치로 자동 스크롤되게 설정
+                if (isToday) {
+                    setTimeout(() => {
+                        tr.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    }, 500);
+                }
+            }
+            calculateAll();
+            
+            document.querySelectorAll('.bs-input').forEach(input => {
+                input.addEventListener('input', (e) => {
+                    const day = e.target.getAttribute('data-day');
+                    const type = e.target.getAttribute('data-type');
+                    savedData[day][type] = e.target.value;
+                    localStorage.setItem('diabetesTrackerDataV8', JSON.stringify(savedData));
+                    calculateAll();
+                });
+            });
+
+            document.querySelectorAll('.bs-note').forEach(input => {
+                input.addEventListener('input', (e) => {
+                    const day = e.target.getAttribute('data-day');
+                    savedData[day].note = e.target.value;
+                    localStorage.setItem('diabetesTrackerDataV8', JSON.stringify(savedData));
+                });
+            });
+        }
+
+        function getLastDose(doses, dayIndex, baseDose) {
+            for (let i = dayIndex - 1; i >= 0; i--) {
+                if (doses[i] !== "") return doses[i];
+            }
+            return baseDose;
+        }
+
+        function calculateDose(day, bsArray, dosesArray, baseDose, isTresiba, type) {
+            if (day === 0) return baseDose; 
+
+            let targetBsIndex = isTresiba ? day : day - 1; 
+            if (targetBsIndex < 0 || bsArray[targetBsIndex] === "") return "";
+
+            let currentBs = parseFloat(bsArray[targetBsIndex]);
+            let lastDose = getLastDose(dosesArray, day, baseDose);
+
+            let lowerLimit = (type === 'evening') ? 150 : 100;
+            if (currentBs < lowerLimit) return Math.max(0, lastDose - 1);
+
+            let countOver = 0;
+            if (targetBsIndex >= 2) {
+                let b1 = parseFloat(bsArray[targetBsIndex]);
+                let b2 = parseFloat(bsArray[targetBsIndex-1]);
+                let b3 = parseFloat(bsArray[targetBsIndex-2]);
+                
+                let over1 = (type === 'evening') ? (b1 >= 250) : (b1 > 150);
+                let over2 = (type === 'evening') ? (b2 >= 250) : (b2 > 150);
+                let over3 = (type === 'evening') ? (b3 >= 250) : (b3 > 150);
+
+                if (over1 && over2 && over3) {
+                    countOver = 3;
+                }
+            }
+
+            let sameDoseFor3Days = false;
+            if (day >= 3) {
+                let dose1 = getLastDose(dosesArray, day, -1);
+                let dose2 = getLastDose(dosesArray, day - 1, -1);
+                let dose3 = getLastDose(dosesArray, day - 2, -1);
+                if (dose1 === dose2 && dose2 === dose3 && dose1 !== -1) {
+                    sameDoseFor3Days = true;
+                }
+            }
+
+            if (countOver === 3 && sameDoseFor3Days) return lastDose + 1;
+            return lastDose;
+        }
+
+        function calculateAll() {
+            let bs_m_arr = savedData.map(d => d.bs_m);
+            let bs_l_arr = savedData.map(d => d.bs_l);
+            let bs_d_arr = savedData.map(d => d.bs_d);
+            let bs_b_arr = savedData.map(d => d.bs_b);
+
+            let tresiba = [], fiasp_m = [], fiasp_l = [], fiasp_d = [];
+
+            for (let i = 0; i < DAYS; i++) {
+                tresiba[i] = calculateDose(i, bs_m_arr, tresiba, BASE_TRESIBA, true, 'morning');
+                fiasp_m[i] = calculateDose(i, bs_l_arr, fiasp_m, BASE_FIASP_M, false, 'lunch');
+                fiasp_l[i] = calculateDose(i, bs_d_arr, fiasp_l, BASE_FIASP_L, false, 'dinner');
+                fiasp_d[i] = calculateDose(i, bs_b_arr, fiasp_d, BASE_FIASP_D, false, 'evening'); 
+
+                // ★ 트레시바는 붉은색 클래스(tresiba-val) 적용, 나머지는 파란색(readonly-val) 적용
+                document.getElementById(`tresiba-${i}`).innerHTML = tresiba[i] !== "" ? `<span class="tresiba-val">${tresiba[i]}</span>` : "";
+                
+                if(i === 0) { 
+                    document.getElementById(`fiasp_m-0`).innerHTML = `<span class="readonly-val">${fiasp_m[0]}</span>`;
+                    document.getElementById(`fiasp_l-0`).innerHTML = `<span class="readonly-val">${fiasp_l[0]}</span>`;
+                    document.getElementById(`fiasp_d-0`).innerHTML = `<span class="readonly-val">${fiasp_d[0]}</span>`;
+                } else {
+                    document.getElementById(`fiasp_m-${i}`).innerHTML = fiasp_m[i] !== "" ? `<span class="readonly-val">${fiasp_m[i]}</span>` : "";
+                    document.getElementById(`fiasp_l-${i}`).innerHTML = fiasp_l[i] !== "" ? `<span class="readonly-val">${fiasp_l[i]}</span>` : "";
+                    document.getElementById(`fiasp_d-${i}`).innerHTML = fiasp_d[i] !== "" ? `<span class="readonly-val">${fiasp_d[i]}</span>` : "";
+                }
+            }
+        }
+
+        renderTable();
+    </script>
+</body>
+</html>
